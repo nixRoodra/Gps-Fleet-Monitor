@@ -115,9 +115,9 @@ npm run build
 
 The application was built phase-by-phase with verification and conventional commits at each increment:
 
-1. **Phase 1 — Foundation & SQLite Persistence (`ca679a5`)**: Project layout, `.gitignore`, `.env.example`, SQLAlchemy 2.0 models (`Device`, `TelemetryEvent`, `Geofence`, `DeviceGeofenceState`, `Alert`), Alembic `0001_initial_schema`, `/health`, and `/api/v1/devices`. Verified with `alembic upgrade head` and `5 passed` in Pytest.
-2. **Phase 2 — Telemetry Ingestion Engine (`0ec1828`)**: Unified `POST /api/v1/telemetry` (`1–500` records), independent per-record validation, `(device_id, event_id)` deduplication & conflict detection, out-of-order rules, deterministic locking, and `GET /api/v1/devices/{device_id}/telemetry`. Verified with `13 passed` in Pytest (including 4-worker `ThreadPoolExecutor` concurrency).
-3. **Phase 3 — Alert & Geofence Engine (`979d5b0`)**: Overspeed, stationary duration (`<= 2.0 km/h`), FastAPI `lifespan` inactivity sweep, Haversine geofences, and `GET /api/v1/alerts`. Verified with `21 passed` in Pytest.
+1. **Phase 1 — Foundation & SQLite Persistence**: Project layout, `.gitignore`, `.env.example`, SQLAlchemy 2.0 models (`Device`, `TelemetryEvent`, `Geofence`, `DeviceGeofenceState`, `Alert`), Alembic `0001_initial_schema`, `/health`, and `/api/v1/devices`. Verified with `alembic upgrade head` and `5 passed` in Pytest.
+2. **Phase 2 — Telemetry Ingestion Engine**: Unified `POST /api/v1/telemetry` (`1–500` records), independent per-record validation, `(device_id, event_id)` deduplication & conflict detection, out-of-order rules, deterministic locking, and `GET /api/v1/devices/{device_id}/telemetry`. Verified with `13 passed` in Pytest (including 4-worker `ThreadPoolExecutor` concurrency).
+3. **Phase 3 — Alert & Geofence Engine**: Overspeed, stationary duration (`<= 2.0 km/h`), FastAPI `lifespan` inactivity sweep, Haversine geofences, and `GET /api/v1/alerts`. Verified with `21 passed` in Pytest.
 4. **Phase 4 — Fleet Monitoring Dashboard**: React 19 + TypeScript + Vite + Tailwind CSS v4 + Leaflet/OpenStreetMap UI. Verified with `tsc --noEmit && vite build` (`4.08s`).
 5. **Phase 5 — Final Verification & Documentation**: Added `backend/scripts/seed_demo.py`, finalized `README.md`, and re-verified backend tests and frontend build.
 
@@ -130,8 +130,30 @@ The application was built phase-by-phase with verification and conventional comm
 - **FastAPI Lifespan Loop for Inactivity**: Detects silent devices without introducing Celery or Redis, preserving the modular-monolith architecture.
 - **Direct `leaflet` Wrapper**: Avoids React 19 peer-dependency conflicts and gives direct control over `L.circle` geofences and map-click coordinate picking.
 
-### 3. AI / Agentic Workflow
+### 3. AI / Agentic Workflow (GSD Core)
 
-- **Phased Decomposition**: Work was split into 5 discrete phases (Foundation → Ingestion → Alerts/Geofences → Dashboard → Docs/Verification) rather than single-pass generation.
-- **Verification Gates**: Every phase required passing automated checks (`alembic upgrade head`, `pytest -v`, `tsc --noEmit && vite build`) before committing to `main`.
-- **Human-in-the-Loop Oversight**: Scope choices (skipping Docker/PostgreSQL for local SQLite speed while keeping PostgreSQL compatibility, and tracking process docs in `README.md`) were driven by explicit user checkpoints.
+- **SQLite-First Local Loop**: Local development uses SQLite (`gps_fleet.db`) with Alembic migrations and a one-command launcher (`start.ps1` / `start.sh`) for fast iteration before switching `DATABASE_URL` to PostgreSQL.
+
+#### AI / Agentic Workflow (Get Shit Done — GSD Core)
+
+This project was engineered using **GSD Core (Get Shit Done)**—a spec-driven, context-engineered agentic development framework that replaces ad-hoc single-pass prompting with a structured **Discuss → Plan → Execute → Verify → Ship** lifecycle, explicit phase plans, fresh-context execution subagents, and automated verification gates:
+
+- **Initial Scoping & Domain Deep Research**: Before writing any code, AI was used to decide what to build and to research technical blogs and real-world logistics engineering practices—studying how fleet/logistics companies handle intermittent cellular connectivity (offline 100+ record reconnect bursts), `(device_id, event_id)` duplicate/conflict detection, out-of-order late-arriving GPS packets, and GPS drift while stationary.
+- **Prompt Engineering Techniques**:
+  - **Role & Context Prompting**: Established full project context, data contracts, and architectural boundaries before asking an AI agent to implement any feature.
+  - **Constraint-Based Prompting**: Enforced strict engineering guardrails upfront (modular monolith without Kafka/Redis/Celery, `(device_id, event_id)` uniqueness, deterministic row locking, and explicit out-of-scope limits).
+  - **Task Decomposition Prompting**: Divided development into manageable, verifiable stages through the **GSD Core** workflow instead of requesting the entire application in a single prompt.
+  - **Edge-Case Prompting (Added & Tested)**: Explicitly prompted for and verified failure/corner cases across Pytest (`21 passed`) and live simulation:
+    - Batch size bounds (`0` or `> 500` records rejected with `422`) and mixed-batch `207 Multi-Status` isolation (invalid coordinates, negative speed, and unknown `device_id`s do not block valid records).
+    - Intra-batch and cross-request `(device_id, event_id)` deduplication vs. payload conflict detection.
+    - Out-of-order and equal-timestamp events persisted to history without regressing `devices` current state or firing spurious alerts.
+    - Concurrent overlapping batches (`ThreadPoolExecutor` test) with deterministic locking and SQLite `BEGIN IMMEDIATE` serialization.
+    - First-observation geofence initialization without false alerts, non-repeating overspeed/stationary/inactivity alerts, and UTC timestamp serialization across SQLite and the browser.
+  - **Iterative Refinement**:
+    - Consolidated initially considered separate single-record and batch endpoints into one unified `POST /api/v1/telemetry` endpoint supporting `1–500` records.
+    - Identified that reliable deduplication requires a stable event identity and introduced `event_id` as additional telemetry metadata enforced by `UNIQUE (device_id, event_id)`.
+  - **Human-in-the-Loop Prompting**: User checkpoints steered scope and UX decisions throughout (pre-registered devices, SQLite-first local setup, incremental feature-by-feature commits, one-command launcher, realistic road-corridor simulation, and human-readable alert formatting).
+- **Discuss (Requirements & Ambiguity Resolution)**: Behavioral ambiguities were surfaced and locked in upfront (pre-registered devices vs. auto-registration, `<= 2.0 km/h` stationary GPS drift tolerance, evaluating alerts only on forward-advancing timestamps, and `200`/`207` mixed-batch response semantics).
+- **Plan (Phased Roadmap & Contracts)**: Work was decomposed into 5 discrete phases with explicit database constraints, transaction boundaries, and acceptance criteria before execution.
+- **Verify (Automated Gates & Live Testing)**: Every phase was gated on automated checks (`alembic upgrade head`, `pytest -v` including concurrency tests, and `tsc --noEmit && vite build`), followed by live end-to-end verification with the road-corridor GPS simulator (`seed_demo.py`).
+- **Human-in-the-Loop Oversight & Defect Catching**: Architectural reviews and user testing caught and resolved real edge cases incrementally—including boundary operator precision (`<=` for stationary speed), human-readable alert detail formatting , and UTC timezone serialization across SQLite and the browser.
