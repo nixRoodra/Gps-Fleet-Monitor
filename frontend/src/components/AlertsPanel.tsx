@@ -21,6 +21,39 @@ const ALERT_BADGE: Record<string, string> = {
   geofence_exit: "border-indigo-500/30 bg-indigo-500/10 text-indigo-300",
 };
 
+function formatAlertDetails(alert: AlertResponse): string {
+  const d = alert.details;
+  if (!d) return "—";
+
+  if (alert.alert_type === "overspeed") {
+    const speed = typeof d.speed === "number" ? `${d.speed.toFixed(1)} km/h` : null;
+    const limit = typeof d.threshold_kmh === "number" ? `${d.threshold_kmh} km/h` : null;
+    if (speed && limit) return `${speed} (limit ${limit})`;
+  }
+
+  if (alert.alert_type === "stationary") {
+    const duration = typeof d.duration_seconds === "number" ? `${Math.round(d.duration_seconds / 60)}m` : null;
+    const speed = typeof d.speed === "number" ? `${d.speed.toFixed(1)} km/h` : null;
+    if (duration && speed) return `Stationary ${duration} (${speed})`;
+  }
+
+  if (alert.alert_type === "inactivity") {
+    const threshold = typeof d.threshold_seconds === "number" ? `${Math.round(d.threshold_seconds / 60)}m` : null;
+    if (threshold) return `No updates for ≥ ${threshold}`;
+  }
+
+  if (alert.alert_type === "geofence_enter" || alert.alert_type === "geofence_exit") {
+    const verb = alert.alert_type === "geofence_enter" ? "Entered" : "Exited";
+    const name = typeof d.geofence_name === "string" ? d.geofence_name : "Geofence";
+    const dist = typeof d.distance_m === "number" ? `${Math.round(d.distance_m)}m from center` : null;
+    return dist ? `${verb} ${name} (${dist})` : `${verb} ${name}`;
+  }
+
+  return Object.entries(d)
+    .map(([k, v]) => `${k.replace(/_/g, " ")}: ${String(v)}`)
+    .join(" · ");
+}
+
 export function AlertsPanel({
   alerts,
   total,
@@ -117,8 +150,8 @@ export function AlertsPanel({
                   <td className="px-3 py-2.5 text-slate-300">
                     {formatTimestamp(alert.triggered_at)}
                   </td>
-                  <td className="px-4 py-2.5 font-mono text-[11px] text-slate-400">
-                    {alert.details ? JSON.stringify(alert.details) : "—"}
+                  <td className="px-4 py-2.5 text-xs text-slate-300">
+                    {formatAlertDetails(alert)}
                   </td>
                 </tr>
               ))}
