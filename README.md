@@ -25,7 +25,24 @@ Currently configured with **SQLite** (`sqlite:///./gps_fleet.db`) for zero-setup
 
 ## Quick Start (Local SQLite)
 
-### 1. Backend
+### One-Command Launch (Recommended)
+
+Run a single script from the repository root to set up `.venv`, apply SQLite migrations, install frontend dependencies (if missing), seed demo data on an empty database, and launch both servers:
+
+- **Windows (PowerShell)**:
+  ```powershell
+  .\start.ps1
+  ```
+- **macOS / Linux**:
+  ```bash
+  chmod +x start.sh && ./start.sh
+  ```
+
+*(Pass `-NoSeed` / `--no-seed` to skip automatic demo seeding on an empty database.)*
+
+### Manual Setup (Alternative)
+
+#### 1. Backend
 
 ```powershell
 cd backend
