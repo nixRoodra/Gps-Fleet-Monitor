@@ -6,10 +6,15 @@ const INACTIVITY_MS = 5 * 60 * 1000;
 const OVERSPEED_KMH = 80;
 const STATIONARY_KMH = 2;
 
+export function parseUtcDate(value: string): Date {
+  const hasZone = /([zZ]|[+-]\d{2}:\d{2})$/.test(value);
+  return new Date(hasZone ? value : `${value}Z`);
+}
+
 export function getDeviceStatus(device: DeviceResponse): DeviceStatus {
   if (!device.last_event_at) return "inactive";
-  const ageMs = Date.now() - new Date(device.last_event_at).getTime();
-  if (ageMs >= INACTIVITY_MS) return "inactive";
+  const ageMs = Date.now() - parseUtcDate(device.last_event_at).getTime();
+  if (Number.isNaN(ageMs) || ageMs >= INACTIVITY_MS) return "inactive";
   if ((device.last_speed ?? 0) > OVERSPEED_KMH) return "overspeeding";
   if ((device.last_speed ?? 0) <= STATIONARY_KMH) return "stationary";
   return "active";
@@ -17,7 +22,7 @@ export function getDeviceStatus(device: DeviceResponse): DeviceStatus {
 
 export function formatTimestamp(value: string | null | undefined): string {
   if (!value) return "—";
-  const date = new Date(value);
+  const date = parseUtcDate(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleString();
 }

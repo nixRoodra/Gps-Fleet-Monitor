@@ -1,7 +1,8 @@
-from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
+
+from app.schemas.telemetry import UTCDatetime
 
 
 class AlertResponse(BaseModel):
@@ -13,10 +14,10 @@ class AlertResponse(BaseModel):
     device_id: str
     alert_type: str
     is_active: bool
-    triggered_at: datetime
-    resolved_at: datetime | None = None
+    triggered_at: UTCDatetime
+    resolved_at: UTCDatetime | None = None
     details: dict[str, Any] | None = None
-    created_at: datetime
+    created_at: UTCDatetime
 
 
 class AlertListResponse(BaseModel):

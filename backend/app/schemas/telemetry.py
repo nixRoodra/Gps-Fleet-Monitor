@@ -1,8 +1,8 @@
 import math
 from datetime import datetime, timezone
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
 
 def normalize_utc(dt: datetime) -> datetime:
@@ -10,6 +10,9 @@ def normalize_utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:
         return dt.replace(tzinfo=timezone.utc)
     return dt.astimezone(timezone.utc)
+
+
+UTCDatetime = Annotated[datetime, AfterValidator(normalize_utc)]
 
 
 class TelemetryRecordIn(BaseModel):
@@ -88,12 +91,12 @@ class TelemetryEventItem(BaseModel):
     id: int
     device_id: str
     event_id: str
-    event_timestamp: datetime
+    event_timestamp: UTCDatetime
     latitude: float
     longitude: float
     speed: float
     ignition: bool
-    received_at: datetime
+    received_at: UTCDatetime
 
 
 class TelemetryHistoryResponse(BaseModel):

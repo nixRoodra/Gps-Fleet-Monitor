@@ -1,7 +1,8 @@
 import math
-from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.schemas.telemetry import UTCDatetime
 
 
 class GeofenceCreate(BaseModel):
@@ -38,7 +39,7 @@ class GeofenceResponse(BaseModel):
     center_latitude: float
     center_longitude: float
     radius_m: float
-    created_at: datetime
+    created_at: UTCDatetime
 
 
 class GeofenceListResponse(BaseModel):

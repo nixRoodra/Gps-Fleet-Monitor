@@ -1,6 +1,16 @@
-from datetime import datetime
+from datetime import datetime, timezone
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
+
+
+def _ensure_utc(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+UTCDatetime = Annotated[datetime, AfterValidator(_ensure_utc)]
 
 
 class DeviceCreate(BaseModel):
@@ -25,14 +35,14 @@ class DeviceResponse(BaseModel):
 
     device_id: str
     name: str | None = None
-    last_event_at: datetime | None = None
+    last_event_at: UTCDatetime | None = None
     last_latitude: float | None = None
     last_longitude: float | None = None
     last_speed: float | None = None
     last_ignition: bool | None = None
-    stationary_since: datetime | None = None
-    created_at: datetime
-    updated_at: datetime
+    stationary_since: UTCDatetime | None = None
+    created_at: UTCDatetime
+    updated_at: UTCDatetime
 
 
 class FleetStats(BaseModel):
