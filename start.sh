@@ -27,9 +27,11 @@ fi
 
 BACKEND_PID=""
 FRONTEND_PID=""
+SIM_PID=""
 cleanup() {
   echo ""
   echo "==> Stopping servers..."
+  [[ -n "$SIM_PID" ]] && kill "$SIM_PID" 2>/dev/null || true
   [[ -n "$FRONTEND_PID" ]] && kill "$FRONTEND_PID" 2>/dev/null || true
   [[ -n "$BACKEND_PID" ]] && kill "$BACKEND_PID" 2>/dev/null || true
 }
@@ -49,9 +51,12 @@ done
 if [[ "$NO_SEED" -eq 0 ]]; then
   TOTAL_DEVICES=$("$VENV_DIR/bin/python" -c "import httpx; print(httpx.get('http://127.0.0.1:8000/api/v1/devices').json()['stats']['total'])")
   if [[ "$TOTAL_DEVICES" == "0" ]]; then
-    echo "==> Seeding realistic demo fleet data..."
-    "$VENV_DIR/bin/python" "$BACKEND_DIR/scripts/seed_demo.py" --live-seconds 3
+    echo "==> Seeding realistic historical GPS data..."
+    "$VENV_DIR/bin/python" "$BACKEND_DIR/scripts/seed_demo.py" --once
   fi
+  echo "==> Starting live 1-second GPS simulator..."
+  "$VENV_DIR/bin/python" "$BACKEND_DIR/scripts/seed_demo.py" --stream-only &
+  SIM_PID=$!
 fi
 
 echo "==> Starting Vite frontend on http://localhost:5173 ..."

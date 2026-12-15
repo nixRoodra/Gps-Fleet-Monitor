@@ -51,6 +51,7 @@ $BackendProc = Start-Process -FilePath $VenvUvicorn `
     -PassThru -NoNewWindow
 
 $FrontendProc = $null
+$SimulatorProc = $null
 try {
     $Ready = $false
     for ($i = 0; $i -lt 30; $i++) {
@@ -73,9 +74,14 @@ try {
     if (-not $NoSeed) {
         $devResp = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v1/devices"
         if ($devResp.stats.total -eq 0) {
-            Write-Host "==> Seeding realistic demo fleet data..." -ForegroundColor Cyan
-            & $VenvPython (Join-Path $BackendDir "scripts\seed_demo.py") --live-seconds 3
+            Write-Host "==> Seeding realistic historical GPS data..." -ForegroundColor Cyan
+            & $VenvPython (Join-Path $BackendDir "scripts\seed_demo.py") --once
         }
+        Write-Host "==> Starting live 1-second GPS simulator..." -ForegroundColor Cyan
+        $SimulatorProc = Start-Process -FilePath $VenvPython `
+            -ArgumentList (Join-Path $BackendDir "scripts\seed_demo.py"), "--stream-only" `
+            -WorkingDirectory $RootDir `
+            -PassThru -NoNewWindow
     }
 
     Write-Host "==> Starting Vite frontend on http://localhost:5173 ..." -ForegroundColor Green
@@ -91,7 +97,7 @@ try {
     Write-Host "  API Docs  : http://localhost:8000/docs"
     Write-Host "  Health    : http://localhost:8000/health"
     Write-Host ""
-    Write-Host "Press Ctrl+C to stop both servers." -ForegroundColor Yellow
+    Write-Host "Press Ctrl+C to stop servers and GPS simulator." -ForegroundColor Yellow
 
     Start-Process "http://localhost:5173" | Out-Null
 
@@ -101,6 +107,9 @@ try {
 }
 finally {
     Write-Host "`n==> Stopping servers..." -ForegroundColor Yellow
+    if ($SimulatorProc -and -not $SimulatorProc.HasExited) {
+        Stop-Process -Id $SimulatorProc.Id -Force -ErrorAction SilentlyContinue
+    }
     if ($FrontendProc -and -not $FrontendProc.HasExited) {
         Stop-Process -Id $FrontendProc.Id -Force -ErrorAction SilentlyContinue
     }
