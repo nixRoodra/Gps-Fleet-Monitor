@@ -6,7 +6,9 @@ from pydantic import ValidationError
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
+from app.models.alert import Alert
 from app.models.device import Device
+from app.models.geofence import DeviceGeofenceState, Geofence
 from app.models.telemetry import TelemetryEvent
 from app.schemas.telemetry import (
     TelemetryBatchResponse,
@@ -15,6 +17,7 @@ from app.schemas.telemetry import (
     TelemetryRecordResult,
     normalize_utc,
 )
+from app.services.alerts import evaluate_alerts_for_event
 
 
 def _extract_raw_str(raw: dict[str, Any], key: str) -> str | None:
@@ -70,8 +73,6 @@ def ingest_telemetry_batch(
             )
 
     if valid_entries:
-        # On SQLite, acquire a write lock upfront to prevent concurrent DEFERRED
-        # readers from failing when upgrading to writers.
         if db.bind is not None and db.bind.dialect.name == "sqlite" and not db.in_transaction():
             db.execute(text("BEGIN IMMEDIATE"))
 
@@ -167,7 +168,37 @@ def ingest_telemetry_batch(
                         status="accepted",
                     )
 
-            # Step 5: Persist accepted events and update Device state in event_timestamp ASC order.
+            # Step 5: Bulk-fetch active alerts, geofences, and geofence states.
+            active_alerts_by_device: dict[str, dict[str, Alert]] = defaultdict(dict)
+            all_geofences: list[Geofence] = []
+            geofence_states_by_device: dict[str, dict[int, DeviceGeofenceState]] = defaultdict(dict)
+
+            if accepted_by_device:
+                accepted_device_ids = sorted(accepted_by_device)
+                active_alerts = list(
+                    db.scalars(
+                        select(Alert).where(
+                            Alert.device_id.in_(accepted_device_ids),
+                            Alert.is_active.is_(True),
+                        )
+                    ).all()
+                )
+                for alert in active_alerts:
+                    active_alerts_by_device[alert.device_id][alert.alert_type] = alert
+
+                all_geofences = list(db.scalars(select(Geofence).order_by(Geofence.id.asc())).all())
+                if all_geofences:
+                    existing_states = list(
+                        db.scalars(
+                            select(DeviceGeofenceState).where(
+                                DeviceGeofenceState.device_id.in_(accepted_device_ids)
+                            )
+                        ).all()
+                    )
+                    for state in existing_states:
+                        geofence_states_by_device[state.device_id][state.geofence_id] = state
+
+            # Step 6: Persist accepted events, update Device state, and evaluate alerts.
             for device_id in sorted(accepted_by_device):
                 device = devices_by_id[device_id]
                 device_records = sorted(
@@ -186,15 +217,24 @@ def ingest_telemetry_batch(
                             ignition=rec.ignition,
                         )
                     )
-                    if (
+                    is_newer = (
                         device.last_event_at is None
                         or rec.event_timestamp > normalize_utc(device.last_event_at)
-                    ):
+                    )
+                    if is_newer:
                         device.last_event_at = rec.event_timestamp
                         device.last_latitude = rec.latitude
                         device.last_longitude = rec.longitude
                         device.last_speed = rec.speed
                         device.last_ignition = rec.ignition
+                        evaluate_alerts_for_event(
+                            db=db,
+                            device=device,
+                            rec=rec,
+                            active_alerts_by_type=active_alerts_by_device[device_id],
+                            geofences=all_geofences,
+                            geofence_states=geofence_states_by_device[device_id],
+                        )
 
         db.commit()
 
