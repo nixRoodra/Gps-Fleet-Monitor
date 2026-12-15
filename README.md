@@ -2,7 +2,7 @@
 
 A full-stack GPS telemetry ingestion and real-time alert engine for fleet monitoring.
 
-> **Status:** Phase 1 complete (5/5 Pytest passing on SQLite); Phase 2 (Telemetry Ingestion Engine) in progress.
+> **Status:** Phase 2 complete (13/13 Pytest passing); Phase 3 (Alert & Geofence Engine) in progress.
 
 ---
 

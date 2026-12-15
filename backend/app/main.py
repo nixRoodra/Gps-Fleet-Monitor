@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import devices, health
+from app.api.routes import devices, health, telemetry
 from app.core.config import settings
 
 app = FastAPI(
@@ -20,3 +20,4 @@ app.add_middleware(
 
 app.include_router(health.router)
 app.include_router(devices.router)
+app.include_router(telemetry.router)
